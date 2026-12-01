@@ -1,0 +1,45 @@
+# ---- Build output ----
+.build/
+.swiftpm/
+DerivedData/
+*.o
+*.swiftmodule
+*.swiftdoc
+*.swiftsourceinfo
+
+# ---- Distribution ----
+# The built .app is a build artifact; it is not committed.
+dist/
+
+# ---- Generated icons ----
+.build/AppIcon.iconset/
+Resources/AppIcon.icns
+
+# ---- Test output ----
+# 门禁报告是临时产物，不入库；但 README 引用的界面截图需要提交。
+TestResults/*
+!TestResults/screenshots/
+!TestResults/screenshots/*.png
+!TestResults/.gitkeep
+
+# ---- macOS ----
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+Icon?
+
+# ---- Editors ----
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ---- Local scratch ----
+*.log
+*.tmp
+*.bak
+/tmp/
