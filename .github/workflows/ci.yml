@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build · Test · Gate
+    runs-on: macos-14
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.app
+
+      - name: Show toolchain
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: Install Mole CLI
+        run: brew install mole || brew upgrade mole
+
+      - name: Cache SwiftPM build
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: ${{ runner.os }}-spm-${{ hashFiles('Package.swift', 'Sources/**') }}
+          restore-keys: ${{ runner.os }}-spm-
+
+      - name: Unit tests
+        run: swift test --disable-sandbox
+
+      - name: Locale consistency
+        run: python3 Scripts/check_locales.py
+
+      - name: Release build
+        run: bash Scripts/build.sh
+
+      - name: Contract self-test
+        run: |
+          dist/MoleDesk.app/Contents/MacOS/MoleDesk --selftest --out selftest.json
+          python3 -c "import json;d=json.load(open('selftest.json'));print(f\"{d['passed']}/{d['total']} passed\");raise SystemExit(0 if d['failed']==0 else 1)"
+
+      - name: UI assembly
+        run: dist/MoleDesk.app/Contents/MacOS/MoleDesk --uitest --out uitest.json
+
+      - name: Layout audit (both locales)
+        run: |
+          for lang in zh-Hans en; do
+            dist/MoleDesk.app/Contents/MacOS/MoleDesk --layouttest --lang "$lang" --out "layout-$lang.json"
+            python3 -c "import json;d=json.load(open('layout-$lang.json'));raise SystemExit(0 if d['failed']==0 else 1)"
+          done
+
+      - name: Memory sweep
+        run: dist/MoleDesk.app/Contents/MacOS/MoleDesk --sweep --out sweep.json
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moledesk-artifacts
+          path: |
+            selftest.json
+            uitest.json
+            layout-*.json
+            sweep.json
+            dist/MoleDesk.app
+
+  full-gate:
+    name: Full delivery gate
+    runs-on: macos-14
+    # The full gate launches and kills the GUI app repeatedly; keep it off the critical path.
+    if: github.event_name == 'push'
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.app
+
+      - name: Install Mole CLI
+        run: brew install mole || brew upgrade mole
+
+      - name: Full delivery gate
+        run: python3 Scripts/loop_test.py --cycles 5
+
+      - name: Upload gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: delivery-gate-report
+          path: TestResults/loop_report.json

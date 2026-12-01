@@ -1,0 +1,27 @@
+name: Locale request
+description: Request a new interface language
+labels: ["i18n"]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      description: Language name and BCP-47 code, e.g. "French — fr"
+      placeholder: French — fr
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything specific about how terms should be translated (for example how to render "Trash", "whitelist", or "dry run").
+    validations:
+      required: false
+
+  - type: markdown
+    attributes:
+      value: |
+        Adding a locale is straightforward: copy `Resources/Locales/en.json` to
+        `Resources/Locales/<code>.json`, translate the strings, and run
+        `python3 Scripts/check_locales.py`. Pull requests are welcome.

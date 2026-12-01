@@ -1,0 +1,76 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build release artifact
+    runs-on: macos-14
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.app
+
+      - name: Install Mole CLI
+        run: brew install mole || brew upgrade mole
+
+      - name: Locale consistency
+        run: python3 Scripts/check_locales.py
+
+      - name: Unit tests
+        run: swift test --disable-sandbox
+
+      - name: Build
+        run: bash Scripts/build.sh
+
+      - name: Contract self-test
+        run: dist/MoleDesk.app/Contents/MacOS/MoleDesk --selftest --out selftest.json
+
+      - name: Package zip
+        run: |
+          cd dist
+          zip -r MoleDesk.zip MoleDesk.app
+          shasum -a 256 MoleDesk.zip > MoleDesk.zip.sha256
+          cat MoleDesk.zip.sha256
+
+      - name: Create GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/MoleDesk.zip
+            dist/MoleDesk.zip.sha256
+          generate_release_notes: true
+          body: |
+            ## MoleDesk ${{ github.ref_name }}
+
+            Native macOS GUI for the [Mole](https://github.com/tw93/Mole) CLI.
+
+            ### Install
+
+            ```bash
+            unzip MoleDesk.zip
+            open MoleDesk.app
+            ```
+
+            The app is ad-hoc signed, not notarized. On first launch right-click the app and
+            choose **Open**, or allow it under **System Settings → Privacy & Security**.
+
+            ### Requirements
+
+            - macOS 14 or later
+            - [Mole](https://github.com/tw93/Mole) CLI installed (`brew install mole`)
+
+            ### Checksum
+
+            ```
+            $(cat dist/MoleDesk.zip.sha256)
+            ```

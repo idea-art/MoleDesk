@@ -1,0 +1,83 @@
+name: Bug report
+description: Report a defect in MoleDesk
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for filing a bug. Please do not use this form for security issues —
+        see [SECURITY.md](../blob/main/SECURITY.md) instead.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you observe, and what did you expect instead?
+      placeholder: The Cleanup page shows an empty list even though `mo clean --dry-run` reports 12 items.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output
+      description: Paste any MoleDesk diagnostics, the `mo` output, or the relevant part of `TestResults/loop_report.json`.
+      render: shell
+    validations:
+      required: false
+
+  - type: input
+    id: mole-version
+    attributes:
+      label: Mole version
+      description: Output of `mo --version`
+      placeholder: Mole version 1.75.0
+    validations:
+      required: true
+
+  - type: input
+    id: macos-version
+    attributes:
+      label: macOS version
+      placeholder: macOS 27.2.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: locale
+    attributes:
+      label: Interface language
+      options:
+        - English
+        - Simplified Chinese
+        - Traditional Chinese
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: page
+    attributes:
+      label: Which page
+      options:
+        - Overview
+        - Cleanup
+        - Disk Usage
+        - Applications
+        - Maintenance
+        - History
+        - Settings
+        - App shell / window
+    validations:
+      required: true
