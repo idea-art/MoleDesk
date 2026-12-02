@@ -35,11 +35,14 @@ jobs:
         run: dist/MoleDesk.app/Contents/MacOS/MoleDesk --selftest --out selftest.json
 
       - name: Package zip
+        id: package
         run: |
           cd dist
           zip -r MoleDesk.zip MoleDesk.app
           shasum -a 256 MoleDesk.zip > MoleDesk.zip.sha256
           cat MoleDesk.zip.sha256
+          checksum=$(cat MoleDesk.zip.sha256)
+          echo "checksum=$checksum" >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -72,5 +75,5 @@ jobs:
             ### Checksum
 
             ```
-            $(cat dist/MoleDesk.zip.sha256)
+            ${{ steps.package.outputs.checksum }}
             ```
