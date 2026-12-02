@@ -5,6 +5,16 @@ All notable changes to MoleDesk are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] — 2026-12-02
+
+### Fixed
+
+- **CI and Release could not start at all.** Both workflows targeted the retired `macos-14`
+  GitHub-hosted runner, so every run was cancelled within two seconds with
+  `configuration 'macos-14-arm64-us-default' is not supported`. They now use `macos-15`.
+- Removed the hardcoded `Xcode_16.app` selection, which no longer exists on current runners;
+  workflows now use the runner's default Xcode and print the active toolchain for diagnostics.
+
 ## [1.1.1] — 2026-12-02
 
 ### Fixed

@@ -13,16 +13,14 @@ concurrency:
 jobs:
   build-and-test:
     name: Build · Test · Gate
-    runs-on: macos-14
+    runs-on: macos-15
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.app
-
       - name: Show toolchain
         run: |
+          xcode-select -p
           swift --version
           xcodebuild -version
 
@@ -77,15 +75,12 @@ jobs:
 
   full-gate:
     name: Full delivery gate
-    runs-on: macos-14
+    runs-on: macos-15
     # The full gate launches and kills the GUI app repeatedly; keep it off the critical path.
     if: github.event_name == 'push'
 
     steps:
       - uses: actions/checkout@v4
-
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.app
 
       - name: Install Mole CLI
         run: brew install mole || brew upgrade mole

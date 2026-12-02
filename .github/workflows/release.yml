@@ -11,13 +11,16 @@ permissions:
 jobs:
   release:
     name: Build release artifact
-    runs-on: macos-14
+    runs-on: macos-15
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode
-        run: sudo xcode-select -s /Applications/Xcode_16.app
+      - name: Show toolchain
+        run: |
+          xcode-select -p
+          swift --version
+          xcodebuild -version
 
       - name: Install Mole CLI
         run: brew install mole || brew upgrade mole
