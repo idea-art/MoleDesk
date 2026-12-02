@@ -419,7 +419,21 @@ enum SafetyDialogs {
         return alert.runModal() == .alertSecondButtonReturn
     }
 
+    /// 把破坏性动作送进主窗口右侧滑出的内置终端。
+    /// 只有拿不到根控制器（例如被当成独立视图使用）时才降级到系统 Terminal.app。
+    /// 返回值表示「有没有把用户送到 Mole 自己的确认界面」。
+    @discardableResult
+    static func runTerminal(_ action: TerminalAction, presenter: NSView?) -> Bool {
+        if let window = presenter?.window,
+           let root = window.contentViewController as? RootViewController {
+            root.presentTerminal(action: action)
+            return true
+        }
+        return openInTerminal(action.shellLine)
+    }
+
     /// 三级降级：Apple Events → 临时 .command 文件 → 复制到剪贴板。
+    /// 现在只作为内置终端不可用时的兜底。
     @discardableResult
     static func openInTerminal(_ line: String) -> Bool {
         let escaped = line

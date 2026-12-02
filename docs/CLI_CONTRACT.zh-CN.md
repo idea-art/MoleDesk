@@ -80,7 +80,7 @@ zombie_parents, process_watch, process_alerts`
 ## 安全约定（MoleDesk 强制）
 
 1. 默认只读：任何扫描/预览都带 `--dry-run` 或使用 `--json` 只读命令。
-2. 破坏性执行不内嵌：GUI 只生成命令并在 Terminal.app 打开，由 Mole 自身的交互确认/白名单/Trash 机制兜底。
+2. 破坏性执行不内嵌：GUI 只按固定参数生成命令行，并在主窗口右侧的内置终端面板（真实 PTY）里运行；GUI 不拼接任何额外参数，仍由 Mole 自身的交互确认/白名单/Trash 机制兜底。
 3. 「移到废纸篓」仅用于磁盘分析里用户明确选中的文件，走 `FileManager.trashItem`（可恢复），事前二次确认并列出完整路径。
 4. 子进程统一：非交互环境（stdin DEVNULL、`TERM=dumb`、`NO_COLOR=1`）、超时可取消、stdout 上限 8 MiB、stderr 单独收集；取消先 SIGTERM 再 SIGKILL，不留僵尸。
 5. 判定成功不只看 exit code：`optimize --dry-run` 实测 rc=1 但内容有效；以「输出可解析 / 含完成标记 / 未超时」为准。

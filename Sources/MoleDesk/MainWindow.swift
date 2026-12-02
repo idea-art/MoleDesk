@@ -188,6 +188,54 @@ final class RootViewController: NSViewController {
     /// 自动化巡检用它判断扫描是否完成，从而在数据就绪后再截图。
     var analyzePage: AnalyzePage? { currentPage as? AnalyzePage }
 
+    // MARK: - 内置终端
+    //
+    // 「在终端执行」不再跳到 Terminal.app，而是在本窗口右侧滑出终端面板。
+    // 面板挂在根视图上（而不是某个页面里），切页时不会丢任务。
+
+    private var drawer: TerminalDrawer?
+
+    /// 自动化巡检用：当前终端面板（不存在时为 nil）。
+    var terminalDrawer: TerminalDrawer? { drawer }
+
+    /// 破坏性动作的入口：先确认，再把命令交给内置终端里的 Mole 自己确认。
+    func presentTerminal(action: TerminalAction) {
+        if drawer?.isRunning == true {
+            guard confirmInterruptRunning(action) else {
+                drawer?.bringForward()
+                return
+            }
+        }
+        let executable = MoleSettings.shared.resolvedBinary() ?? "mo"
+        let command = MoleSafety.commandLine(action.arguments, executable: executable)
+        presentTerminalCommand(command, title: action.title)
+    }
+
+    /// 展示内置终端并运行给定命令。`animated: false` 供 headless 自检使用。
+    func presentTerminalCommand(_ command: String, title: String, animated: Bool = true) {
+        let drawer = self.drawer ?? {
+            let created = TerminalDrawer()
+            created.onDismiss = { [weak self] in self?.drawer = nil }
+            self.drawer = created
+            return created
+        }()
+        drawer.present(in: view, animated: animated)
+        drawer.run(command: command, title: title)
+    }
+
+    private func confirmInterruptRunning(_ action: TerminalAction) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = L10n.t(.terminalReplaceTitle)
+        alert.informativeText = L10n.f(.terminalReplaceBody, action.title)
+        alert.addButton(withTitle: L10n.t(.commonCancel))
+        alert.addButton(withTitle: L10n.t(.terminalReplaceConfirm))
+        if let icon = NSImage(systemSymbolName: "exclamationmark.triangle", accessibilityDescription: nil) {
+            alert.icon = icon
+        }
+        return alert.runModal() == .alertSecondButtonReturn
+    }
+
     func select(_ page: PageID) {
         selected = page
         MoleSettings.shared.selectedTab = page.rawValue

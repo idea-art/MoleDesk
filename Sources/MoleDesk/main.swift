@@ -37,6 +37,7 @@ let terminationSources: [DispatchSourceSignal] = [SIGTERM, SIGINT].map { sig in
     let source = DispatchSource.makeSignalSource(signal: sig, queue: .main)
     source.setEventHandler {
         PageTask.cancelAll()
+        PTYSession.terminateAll()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { exit(0) }
     }
     source.resume()

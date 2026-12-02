@@ -5,6 +5,19 @@ All notable changes to MoleDesk are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] — 2026-12-02
+
+### Added
+
+- **Built-in terminal panel.** "Run in Terminal" now slides a panel over the right edge of the main
+  window instead of opening Terminal.app. It hosts a real PTY (colours, arrow-key menus, single-key
+  prompts, `sudo`), keeps the transcript read-only, and has a close button in its top-right corner.
+  Closing while a task runs asks first, then interrupts the whole process group
+  (Ctrl-C → SIGHUP → SIGKILL).
+- **New gate: `--terminaltest`.** Headless checks for panel geometry (inside the window, close
+  button in the header, no title collision), PTY output, keyboard round-trip, exit-code
+  passthrough, real `mo --help` rendering, and child reaping on interrupt.
+
 ## [1.0.0] — 2026-12-01
 
 First public release.

@@ -23,12 +23,18 @@ Mole's own read-only output and presents it as a native macOS app.
 - **Pure Swift + AppKit.** No WebView, no Electron, no third-party dependencies. The main binary
   is under 1 MB and links only 22 system libraries.
 - **Read-only by construction.** MoleDesk cannot execute a destructive command — this is enforced
-  in the process layer, not by a UI hint. Destructive actions are handed back to Mole in Terminal,
-  which then applies its own per-item confirmation, whitelist, running-app protection and Trash
-  mechanism.
+  in the process layer, not by a UI hint. Destructive actions are handed back to Mole inside a
+  built-in terminal panel, which then applies its own per-item confirmation, whitelist,
+  running-app protection and Trash mechanism.
+- **Built-in terminal, no extra windows.** "Run in Terminal" slides a panel over the right edge of
+  the main window instead of launching Terminal.app. It hosts a real PTY, so colour output, arrow-key
+  menus, single-key prompts and `sudo` passwords all work; a close button sits in the panel's
+  top-right corner and interrupts the process group when a task is still running.
 - **Localized.** English, Simplified Chinese and Traditional Chinese ship in the box. Adding a
   language means dropping one JSON file — no Swift changes.
 - **Quiet.** No background polling, no timers, no resident threads. Idle CPU measures 0.0%.
+
+![Built-in terminal panel](TestResults/screenshots/terminal_panel_en.png)
 
 ![Overview page](TestResults/screenshots/en__overview.png)
 
@@ -85,8 +91,10 @@ warning label:
 - **Path analysis is guarded.** `analyze` resolves symlinks *before* deciding: `/`, `/System`,
   `/Library`, `/usr` and `/private/etc` are rejected, while `/var/folders` and external
   `/Volumes/*` remain allowed.
-- **"Run in Terminal" is a handoff, not an execution.** The command line is handed to Terminal
-  and Mole completes the work with its own confirmations and safeguards.
+- **"Run in Terminal" is a handoff, not an execution.** The command line is started in the
+  built-in terminal panel (a real PTY inside the main window) and Mole completes the work with its
+  own confirmations and safeguards. The panel never edits the transcript, and closing it while a
+  task runs asks first, then sends Ctrl-C → SIGHUP → SIGKILL to the whole process group.
 - **Deletion goes to the Trash.** Only via the macOS Trash, only after a second confirmation that
   lists the affected paths.
 - **Bounded child processes.** stdin is closed immediately (no hanging TUI menu), output is capped

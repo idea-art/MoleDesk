@@ -155,7 +155,7 @@ final class AppsPage: BasePage, NSSearchFieldDelegate {
         }
         let action = TerminalAction.uninstall(a.uninstallName)
         guard SafetyDialogs.confirmTerminal(action, window: view.window) else { return }
-        if !SafetyDialogs.openInTerminal(action.shellLine) {
+        if !SafetyDialogs.runTerminal(action, presenter: view) {
             showBanner(L10n.t(.commonTerminalFailed), color: .systemOrange)
         }
     }
@@ -268,7 +268,7 @@ final class MaintenancePage: BasePage {
         guard cards.indices.contains(sender.tag) else { return }
         let action = cards[sender.tag].4
         guard SafetyDialogs.confirmTerminal(action, window: view.window) else { return }
-        if !SafetyDialogs.openInTerminal(action.shellLine) {
+        if !SafetyDialogs.runTerminal(action, presenter: view) {
             showBanner(L10n.t(.commonTerminalFailed), color: .systemOrange)
         }
     }

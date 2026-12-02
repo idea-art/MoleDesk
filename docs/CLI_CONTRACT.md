@@ -36,7 +36,8 @@
 | `mo clean` / `uninstall` / `optimize` / `purge` / `installer` / `slim` / `remove` | ❌ destructive | — | **MoleDesk never executes these directly** |
 
 `--whitelist`, `--paths`, `--external`, `--permanent`, `touchid`, `completion` and `update` are
-interactive or configuration commands; the GUI exposes them only through "Run in Terminal".
+interactive or configuration commands; the GUI exposes them only through "Run in Terminal", which
+runs them in the built-in terminal panel (a PTY hosted in the main window, not Terminal.app).
 
 ## JSON Schemas (measured fields)
 
@@ -96,8 +97,10 @@ path can appear under several categories, and the GUI totals the **first occurre
 
 1. **Read-only by default.** Every scan or preview uses `--dry-run` or a read-only `--json`
    command.
-2. **Destructive execution is never embedded.** The GUI only builds a command line and opens it
-   in Terminal.app; Mole's own interactive confirmation, whitelist and Trash mechanisms apply.
+2. **Destructive execution is never embedded.** The GUI only builds a command line and runs it in
+   the built-in terminal panel — a real PTY in the main window, with no arguments spliced in by the
+   GUI. Mole's own interactive confirmation, whitelist and Trash mechanisms still apply; the panel
+   only forwards keystrokes and renders output.
 3. **Move to Trash** is used only for files the user explicitly selects in Disk Usage. It goes
    through `FileManager.trashItem` (recoverable), after a second confirmation that lists the
    full paths.

@@ -72,6 +72,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             runSweep()
             return
         }
+        if args.contains("--terminaltest") {
+            let rep = TerminalAudit.report()
+            if let data = try? JSONSerialization.data(withJSONObject: rep, options: [.prettyPrinted, .sortedKeys]),
+               let json = String(data: data, encoding: .utf8) { AppLaunchLog.writeReport(json) }
+            let failed = (rep["checks"] as? [[String: Any]])?.filter { !(($0["passed"] as? Bool) ?? false) } ?? []
+            let summary = "MoleDesk terminal: \(rep["passed"] ?? 0)/\(rep["total"] ?? 0) passed\n"
+                + failed.map { "  ✗ \($0["name"] ?? "") — \($0["detail"] ?? "")" }.joined(separator: "\n")
+            FileHandle.standardError.write(Data((summary + "\n").utf8))
+            exit((rep["allPassed"] as? Bool) == true ? 0 : 1)
+        }
         if args.contains("--layouttest") {
             let rep = LayoutAudit.report()
             if let data = try? JSONSerialization.data(withJSONObject: rep, options: [.prettyPrinted, .sortedKeys]),
@@ -131,6 +141,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppLaunchLog.note("switched to page \(id.rawValue)")
             }
         }
+        // 自动化截图：打开内置终端面板，跑一段只读的演示输出（不会碰任何文件）。
+        if args.contains("--terminal-demo") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+                guard let root = self?.windowController?.window?.contentViewController as? RootViewController else { return }
+                root.presentTerminalCommand(TerminalDemo.command, title: L10n.t(.actionClean))
+            }
+        }
         if args.contains("--smoke") {
             // 报告需要持续刷新：磁盘分析页的数据要等 Mole 扫描完才就绪，
             // 自动化巡检靠 analyzeReady 标志决定何时截图。
@@ -180,6 +197,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         AppLaunchLog.note("applicationWillTerminate")
         PageTask.cancelAll()
+        // 内置终端的子进程组必须跟着退出，否则会留下 zsh / mo 孤儿。
+        PTYSession.terminateAll()
     }
 
     // MARK: - Headless 自检

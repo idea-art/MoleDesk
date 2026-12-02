@@ -403,6 +403,21 @@ def main():
         "failed": sum(v["failed"] for v in layout_results.values()),
     }
 
+    # 5.6 内置终端面板：几何 + 真实 PTY（输出 / 输入回显 / 退出码 / 中断回收）
+    term_out = RESULTS / "loop_terminal.json"
+    rc, out, err = run([str(EXE), "--terminaltest", "--out", str(term_out)], timeout=150)
+    try:
+        term = json.loads(term_out.read_text())
+    except Exception:
+        term = {"total": 0, "passed": 0, "failed": -1, "checks": []}
+    report["terminal"] = {
+        "rc": rc,
+        "ok": rc == 0 and term.get("failed") == 0,
+        "total": term.get("total"), "passed": term.get("passed"), "failed": term.get("failed"),
+        "failures": [c for c in term.get("checks", []) if not c.get("passed")],
+    }
+    print(f"[5.6/8] terminal panel: {term.get('passed')}/{term.get('total')} (rc={rc})")
+
     # 5.5 页面往返内存巡检（泄漏检测）
     sweep = run_memory_sweep()
     report["memory_sweep"] = {k: sweep[k] for k in ("rounds", "steps", "per_round", "growth_kb")}
@@ -447,6 +462,22 @@ def main():
                   f"shot={captured} rss={rss}KB cpu={cpu}%")
     report["pages"] = pages
     print(f"[7/8] GUI pages: {sum(1 for p in pages if p['ok'])}/{len(pages)}")
+
+    # 6.5 内置终端面板截图：浅色 / 深色各一张，演示脚本只打印不碰文件
+    terminal_shots = []
+    for theme in ("light", "dark"):
+        launch_with(["--smoke", "--out", str(SMOKE), f"--{theme}", "--lang", "zh-Hans",
+                     "--page", "clean", "--terminal-demo"])
+        wid = window_id()
+        shot = SHOTS / f"terminal_panel_{theme}.png"
+        time.sleep(1.2)
+        captured = False
+        if wid:
+            rc, _, _ = run(["screencapture", "-x", "-l", str(wid), str(shot)], timeout=30)
+            captured = rc == 0 and shot.exists() and shot.stat().st_size > 1000
+        terminal_shots.append({"theme": theme, "screenshot": str(shot) if captured else None, "ok": captured})
+        print(f"      terminal drawer [{theme}] shot={captured}")
+    report["terminal_screenshots"] = terminal_shots
 
     # 7. 启停稳定性 + 空闲资源
     cycles = []
@@ -509,6 +540,8 @@ def main():
         "contract_selftest": report["contract_selftest"]["ok"],
         "ui_assembly": report["ui_assembly"]["ok"],
         "layout_aligned": report["layout_audit"]["ok"],
+        "terminal_panel": report["terminal"]["ok"],
+        "terminal_screenshot": all(s["ok"] for s in terminal_shots),
         "window_fixed_size": all(p["window_fixed"] for p in pages),
         "all_pages_render": all(p["ok"] for p in pages),
         "both_languages_rendered": all(

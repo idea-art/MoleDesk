@@ -372,7 +372,7 @@ final class CleanPage: BasePage {
 
     @objc private func executeInTerminal() {
         guard SafetyDialogs.confirmTerminal(.clean, window: view.window) else { return }
-        if !SafetyDialogs.openInTerminal(TerminalAction.clean.shellLine) {
+        if !SafetyDialogs.runTerminal(.clean, presenter: view) {
             showBanner(L10n.t(.commonTerminalFailed), color: .systemOrange)
         }
     }

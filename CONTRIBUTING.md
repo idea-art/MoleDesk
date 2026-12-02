@@ -10,7 +10,7 @@ properties are non-negotiable and are enforced by the delivery gate, not by revi
 
 1. **MoleDesk never executes a destructive command.** If your change would let a `mo` command
    that deletes, purges or uninstalls anything run inside the app, it will be rejected.
-   Destructive actions are handed back to Mole in Terminal.
+   Destructive actions are handed back to Mole inside the built-in terminal panel.
 2. **MoleDesk never reimplements Mole's logic.** Read Mole's output, parse it, present it.
    Do not reimplement cleanup heuristics in Swift.
 
