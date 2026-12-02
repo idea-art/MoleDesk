@@ -132,8 +132,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if args.contains("--smoke") {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.writeSmokeReport(args: args)
+            // 报告需要持续刷新：磁盘分析页的数据要等 Mole 扫描完才就绪，
+            // 自动化巡检靠 analyzeReady 标志决定何时截图。
+            // 每次写完按固定间隔再写，直到 --exit-after-smoke 让进程退出。
+            self.scheduleSmokeRefresh(args: args)
+        }
+    }
+
+    /// 周期性刷新 smoke 报告，直到进程退出。
+    /// 首次延迟 1.5s（让首屏渲染完成），之后每 2s 刷新一次。
+    private func scheduleSmokeRefresh(args: [String]) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self else { return }
+            self.writeSmokeReport(args: args)
+            if !args.contains("--exit-after-smoke") {
+                self.scheduleSmokeRefresh(args: args)
             }
         }
     }
@@ -141,7 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func writeSmokeReport(args: [String]) {
         let window = windowController?.window
         let root = window?.contentViewController as? RootViewController
-        let report: [String: Any] = [
+        var report: [String: Any] = [
             "windowVisible": window?.isVisible ?? false,
             "windowFrame": window.map { NSStringFromRect($0.frame) } ?? "nil",
             "contentViewController": root != nil,
@@ -149,6 +162,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "appActive": NSApp.isActive,
             "mode": "gui",
         ]
+        // 磁盘分析页依赖 Mole 扫描结果才有内容。自动化截图需要知道数据是否就绪，
+        // 否则会拍到空白 treemap。这里把就绪状态一并写进报告。
+        if let analyze = root?.analyzePage {
+            report["analyzeReady"] = analyze.hasScanResult
+        }
         if let data = try? JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]),
            let json = String(data: data, encoding: .utf8) {
             AppLaunchLog.writeReport(json)

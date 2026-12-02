@@ -232,6 +232,24 @@ def smoke_report():
         return {}
 
 
+def wait_for_analyze(pid, seconds=150):
+    """等待磁盘分析页的扫描结果就绪。
+
+    analyze 页的 treemap 与表格都依赖 Mole 扫描完成才有内容。smoke 报告在
+    启动后 1.5s 写出，此时扫描通常还在跑——直接截图只会拍到空白。
+    这里轮询 smoke 报告里的 analyzeReady 标志，直到数据到位或超时。
+    """
+    deadline = time.time() + seconds
+    while time.time() < deadline:
+        time.sleep(2.0)
+        if pid and not app_pids():
+            return False          # 进程没了，等下去也没意义
+        sm = smoke_report()
+        if sm.get("analyzeReady"):
+            return True
+    return False
+
+
 def run_memory_sweep():
     """反复进出 7 个页面，验证没有随切页累积的内存泄漏。"""
     path = RESULTS / "loop_sweep.json"
@@ -405,6 +423,10 @@ def main():
             shot = SHOTS / f"{lang}__{page}.png"
             captured = False
             if wid:
+                # analyze 页需要等 Mole 扫描完才有内容（treemap 与表格都依赖扫描结果），
+                # 其他页面在 smoke 报告写出时已完成首屏渲染，立即截图即可。
+                if page == "analyze":
+                    wait_for_analyze(pid, seconds=150)
                 rc, _, _ = run(["screencapture", "-x", "-l", str(wid), str(shot)], timeout=30)
                 captured = rc == 0 and shot.exists() and shot.stat().st_size > 1000
             rss = sample(pid)["rss_kb"] if pid else 0

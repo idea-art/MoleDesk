@@ -465,6 +465,20 @@ final class AnalyzePage: BasePage {
         pathBar.cardContent.addSubview(row)
         Theme.fill(pathBar.cardContent, with: row, insets: NSEdgeInsets(top: 0, left: 2, bottom: 0, right: 2))
         pathBar.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        // 路径栏左侧加一道冰川雾竖条，作为「当前位置」的结构性标记
+        let pathMark = NSView()
+        pathMark.wantsLayer = true
+        pathMark.layer?.backgroundColor = Penguin.structure.cgColor
+        pathMark.layer?.cornerRadius = 2
+        pathMark.translatesAutoresizingMaskIntoConstraints = false
+        pathBar.cardContent.addSubview(pathMark)
+        NSLayoutConstraint.activate([
+            pathMark.leadingAnchor.constraint(equalTo: pathBar.cardContent.leadingAnchor),
+            pathMark.centerYAnchor.constraint(equalTo: pathBar.cardContent.centerYAnchor),
+            pathMark.widthAnchor.constraint(equalToConstant: 3),
+            pathMark.heightAnchor.constraint(equalToConstant: 16),
+            row.leadingAnchor.constraint(equalTo: pathMark.trailingAnchor, constant: 10),
+        ])
 
         treemap.translatesAutoresizingMaskIntoConstraints = false
         treemap.heightAnchor.constraint(equalToConstant: 220).isActive = true
@@ -483,7 +497,7 @@ final class AnalyzePage: BasePage {
         let (s, t) = buildTable([
             ColumnSpec(title: L10n.t(.analyzeColumnName), key: "name", width: 300),
             ColumnSpec(title: L10n.t(.analyzeColumnSize), key: "size", width: 110),
-            ColumnSpec(title: L10n.t(.analyzeColumnRatio), key: "ratio", width: 90),
+            ColumnSpec(title: L10n.t(.analyzeColumnRatio), key: "ratio", width: 104),
             ColumnSpec(title: L10n.t(.analyzeColumnType), key: "type", width: 100),
         ])
         table = t
@@ -491,6 +505,7 @@ final class AnalyzePage: BasePage {
         t.delegate = self
         t.doubleAction = #selector(drillDown)
         t.target = self
+        t.rowSizeStyle = .default
 
         let note = Theme.label(L10n.t(.analyzeNote), size: 10, color: .tertiaryLabelColor)
         let root = NSStackView(views: [pathBar, treemap, s, note])
@@ -502,6 +517,9 @@ final class AnalyzePage: BasePage {
     }
 
     @objc private func refreshAction() { refresh() }
+
+    /// 扫描是否已有结果——供自动化巡检判断「可以截图了」。
+    var hasScanResult: Bool { result != nil }
 
     override func refresh() {
         pathLabel.stringValue = MoleFormat.shortPath(currentPath)
@@ -584,18 +602,95 @@ final class AnalyzePage: BasePage {
 }
 
 extension AnalyzePage: NSTableViewDataSource, NSTableViewDelegate {
-    func numberOfRows(in tableView: NSTableView) -> Int { result?.entries.count ?? 0 }
+    func numberOfRows(in tableView: NSTableView) -> Int { result?.entries.count ?? 1 }
 
     func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard let e = result?.entries[safe: row], let key = tableColumn?.identifier.rawValue else { return nil }
         let total = max(Int64(1), result?.totalSize ?? 1)
+        let ratio = Double(e.size) / Double(total)
+        // 满量程基准取首项比例
+        let maxRatio = result?.entries.first.map { Double($0.size) / Double(total) } ?? 1
         switch key {
         case "name": return textCell(e.name, weight: .medium)
         case "size": return textCell(MoleFormat.bytes(e.size), mono: true, alignment: .right)
-        case "ratio": return textCell(MoleFormat.percent(Double(e.size) / Double(total) * 100, digits: 1), mono: true, alignment: .right)
+        case "ratio": return ratioCell(ratio: ratio, rank: row, maxRatio: maxRatio)
         case "type": return textCell(e.isDir ? L10n.t(.analyzeTypeDir) : L10n.t(.analyzeTypeFile),
                                      color: .secondaryLabelColor, size: 11)
         default: return nil
         }
+    }
+}
+
+/// 占比单元格：数字 + 迷你占比条。
+/// 条的颜色沿用企鹅色阶——量级越大越偏暖金，越小越偏冷灰青，
+/// 与 treemap 的色块语义一致，扫一眼就能看出「谁最大」。
+final class RatioCellView: NSTableCellView {
+    private let label = Theme.label("", size: 12, mono: true, alignment: .right)
+    private let bar = RatioBarView()
+
+    init() {
+        super.init(frame: .zero)
+        let stack = NSStackView(views: [bar, label])
+        stack.orientation = .vertical
+        stack.spacing = 3
+        stack.alignment = .trailing
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            bar.widthAnchor.constraint(equalToConstant: 62),
+            bar.heightAnchor.constraint(equalToConstant: 4),
+        ])
+        textField = label
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    /// - Parameters:
+    ///   - ratio: 该项占总空间的真实比例。
+    ///   - rank: 在列表中的排序位次，决定色阶。
+    ///   - maxRatio: 列表首项的比例，作为条长的满量程基准。
+    ///     磁盘占用是长尾分布（首项常占 20-40%，末项不到 1%），
+    ///     若按绝对比例画条，所有条都挤在左侧、几乎等长，量级差异反而看不见。
+    func set(ratio: Double, rank: Int, maxRatio: Double) {
+        label.stringValue = MoleFormat.percent(ratio * 100, digits: 1)
+        let scale = maxRatio > 0 ? ratio / maxRatio : 0
+        bar.fraction = CGFloat(max(0.02, min(1, scale)))
+        bar.tint = Penguin.treemapFill(at: rank)
+    }
+}
+
+/// 表格的占比列单元格工厂。
+func ratioCell(ratio: Double, rank: Int, maxRatio: Double) -> NSTableCellView {
+    let cell = RatioCellView()
+    cell.set(ratio: ratio, rank: rank, maxRatio: maxRatio)
+    return cell
+}
+
+/// 迷你占比条：圆角胶囊 + 与 treemap 一致的果冻质感。
+/// 轨道用石板羽的极淡版本，填充用企鹅色阶，因此「短条 + 长条」的量级差异一眼可辨。
+final class RatioBarView: NSView {
+    var fraction: CGFloat = 0 { didSet { needsDisplay = true } }
+    var tint: NSColor = Penguin.accent { didSet { needsDisplay = true } }
+
+    override var isFlipped: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let h = bounds.height
+        let track = NSBezierPath(roundedRect: bounds, xRadius: h / 2, yRadius: h / 2)
+        Penguin.track.setFill()
+        track.fill()
+
+        // 满量程基准：最大占比（行首）铺满整条轨道，其余按比例收窄，
+        // 这样首行与末行的长度差是「满格 vs 几格」，而不是都挤在左侧看不出差别。
+        let w = max(h, min(bounds.width, fraction * bounds.width))
+        guard w > 0.5 else { return }
+        let fillRect = NSRect(x: bounds.minX, y: bounds.minY, width: w, height: h)
+        let path = NSBezierPath(roundedRect: fillRect, xRadius: h / 2, yRadius: h / 2)
+        let top = Penguin.mix(tint, Penguin.saltCloud, 0.42)
+        let bottom = Penguin.mix(tint, Penguin.slatePlume, 0.20)
+        NSGradient(starting: top, ending: bottom)?.draw(in: path, angle: 90)
     }
 }

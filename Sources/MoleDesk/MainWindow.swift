@@ -184,6 +184,10 @@ final class RootViewController: NSViewController {
         select(page)
     }
 
+    /// 当前显示的磁盘分析页实例（若当前不是该页则返回 nil）。
+    /// 自动化巡检用它判断扫描是否完成，从而在数据就绪后再截图。
+    var analyzePage: AnalyzePage? { currentPage as? AnalyzePage }
+
     func select(_ page: PageID) {
         selected = page
         MoleSettings.shared.selectedTab = page.rawValue

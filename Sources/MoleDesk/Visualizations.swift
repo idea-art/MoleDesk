@@ -17,15 +17,76 @@ final class TreemapView: NSView {
 
     override var isFlipped: Bool { true }
 
-    private static let palette: [(CGFloat, CGFloat, CGFloat)] = [
-        (0.57, 0.30, 0.72), // 蓝
-        (0.50, 0.30, 0.63), // 青
-        (0.38, 0.28, 0.58), // 绿
-        (0.09, 0.32, 0.72), // 琥珀
-        (0.76, 0.28, 0.66), // 紫
-        (0.93, 0.28, 0.68), // 玫瑰
-        (0.62, 0.22, 0.60), // 灰蓝
-    ]
+    /// 果冻质感：底色 → 顶部高光 → 底部暗面的三段渐变 + 顶部镜面反光 + 亮色描边。
+    /// 全部用矢量绘制，不引入任何位图资源。
+    private func drawJelly(in rect: NSRect, fill: NSColor) {
+        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
+
+        // 1) 主体渐变：上亮下暗，模拟半透明凝胶的厚度。
+        //    顶色不能太亮——否则叠加顶部高光后整块会「发白」失去体积感。
+        let top = Penguin.mix(fill, Penguin.saltCloud, isDark ? 0.16 : 0.24)
+        let bottom = Penguin.mix(fill, Penguin.slatePlume, isDark ? 0.36 : 0.28)
+        let body = NSGradient(starting: top, ending: bottom)
+        body?.draw(in: path, angle: 90)
+
+        NSGraphicsContext.saveGraphicsState()
+        path.addClip()
+
+        // 2) 顶部镜面反光：贴合上缘的月牙形高光，模拟参考图里凝胶顶部那道弧形反光。
+        //    关键：不能画成矩形色块——那会在主体上留下硬边，看着像贴了块白板。
+        //    做法是用「大半径椭圆的上半部」裁出一条弧形高光，渐变必须正好在
+        //    椭圆收口处归零，否则椭圆边界会切出一道生硬的横线。
+        let capH = min(rect.height * 0.30, 24)
+        let capInset = max(5, rect.width * 0.07)
+        let capW = max(6, rect.width - capInset * 2)
+        // 椭圆高度大于可见高度，露出的上半部正好是一道弧线。
+        let ovalRect = NSRect(x: rect.minX + capInset, y: rect.minY - capH * 0.85,
+                              width: capW, height: capH * 1.85)
+        // 渐变区只覆盖「可见的高光带」，让 alpha 在椭圆收口前就降到 0。
+        let gradRect = NSRect(x: ovalRect.minX, y: rect.minY, width: ovalRect.width, height: capH)
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(ovalIn: ovalRect).addClip()
+        NSGradient(starting: NSColor.white.withAlphaComponent(isDark ? 0.20 : 0.44),
+                   ending: NSColor.white.withAlphaComponent(0))?.draw(in: gradRect, angle: 90)
+        NSGraphicsContext.restoreGraphicsState()
+
+        // 2b) 镜面亮弧：紧贴上缘的一道细亮线，参考图里每个胶囊都有这一笔。
+        let streakH: CGFloat = 3
+        let streakRect = NSRect(x: rect.minX + capInset + 3, y: rect.minY + 4,
+                                width: max(4, capW - 6), height: streakH)
+        let streak = NSBezierPath(roundedRect: streakRect, xRadius: streakH / 2, yRadius: streakH / 2)
+        NSGradient(starting: NSColor.white.withAlphaComponent(isDark ? 0.16 : 0.34),
+                   ending: NSColor.white.withAlphaComponent(0))?.draw(in: streak, angle: 0)
+
+        // 3) 底部内阴影：贴底的一道暗色，模拟凝胶的厚度衰减。
+        //    用覆盖整个色块高度的渐变，避免阴影区与主体之间出现断层。
+        //    flipped 视图中 angle:90 的起始色在上方，因此起始透明、结束为暗色，
+        //    阴影才会落在底部。
+        let shadowRect = NSRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
+        NSGradient(starting: NSColor.black.withAlphaComponent(0),
+                   ending: NSColor.black.withAlphaComponent(isDark ? 0.26 : 0.20))?
+            .draw(in: shadowRect, angle: 90)
+
+        NSGraphicsContext.restoreGraphicsState()
+
+        // 4) 边缘：内侧暗描边 + 外侧亮描边，制造凝胶的通透边缘
+        let inner = NSBezierPath(roundedRect: rect.insetBy(dx: 0.5, dy: 0.5), xRadius: 9.5, yRadius: 9.5)
+        Penguin.mix(fill, Penguin.slatePlume, 0.35).withAlphaComponent(0.45).setStroke()
+        inner.lineWidth = 1
+        inner.stroke()
+
+        let rim = NSBezierPath(roundedRect: rect.insetBy(dx: 1.5, dy: 1.5), xRadius: 8.5, yRadius: 8.5)
+        NSColor.white.withAlphaComponent(isDark ? 0.18 : 0.34).setStroke()
+        rim.lineWidth = 1
+        rim.stroke()
+    }
+
+    /// 按背景色深浅自动挑选文字颜色：暖白/暖金块用深字，石板块用浅字。
+    private func jellyLabelColor(for fill: NSColor) -> NSColor {
+        Penguin.relativeLuminance(fill) > 0.45
+            ? Penguin.slatePlume
+            : NSColor.white.withAlphaComponent(0.95)
+    }
 
     static func layout(_ entries: [AnalyzeEntry], in rect: NSRect) -> [(NSRect, Int)] {
         guard rect.width > 2, rect.height > 2, !entries.isEmpty else { return [] }
@@ -77,7 +138,11 @@ final class TreemapView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        NSColor.windowBackgroundColor.setFill()
+        // 底板用冰川雾的低饱和版本，让整块 treemap 带上参考图的冷调氛围
+        let base = isDark
+            ? Penguin.mix(Penguin.slatePlumeDark, Penguin.slatePlume, 0.35)
+            : Penguin.mix(Penguin.glacierMist, Penguin.saltCloud, 0.72)
+        base.setFill()
         dirtyRect.fill()
         guard !rects.isEmpty else { return }
 
@@ -85,24 +150,21 @@ final class TreemapView: NSView {
             let (raw, idx) = pair
             let r = raw.insetBy(dx: 2, dy: 2)
             guard r.width > 6, r.height > 6 else { continue }
-            let p = Self.palette[i % Self.palette.count]
-            let saturation = isDark ? p.1 * 0.9 : p.1
-            let brightness = isDark ? p.2 * 0.82 : p.2 + 0.10
-            let color = NSColor(calibratedHue: p.0, saturation: saturation,
-                                brightness: brightness, alpha: 1)
-            let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
-            color.setFill()
-            path.fill()
+            let p = Penguin.treemapFill(at: i, dark: isDark)
+            drawJelly(in: r, fill: p)
 
             guard idx < entries.count, r.width > 62, r.height > 34 else { continue }
             let e = entries[idx]
+            let fg = jellyLabelColor(for: p)
             let nameAttrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-                .foregroundColor: NSColor.white,
+                .foregroundColor: fg,
+                .paragraphStyle: Self.tightParagraph,
             ]
             let sizeAttrs: [NSAttributedString.Key: Any] = [
                 .font: NSFont.monospacedSystemFont(ofSize: 10, weight: .regular),
-                .foregroundColor: NSColor.white.withAlphaComponent(0.85),
+                .foregroundColor: fg.withAlphaComponent(0.78),
+                .paragraphStyle: Self.tightParagraph,
             ]
             let nameRect = NSRect(x: r.minX + 9, y: r.minY + 8, width: r.width - 18, height: 16)
             (e.name as NSString).draw(in: nameRect, withAttributes: nameAttrs)
@@ -112,6 +174,14 @@ final class TreemapView: NSView {
             }
         }
     }
+
+    /// 文字行距压紧，避免两行标签在小色块里显得松散。
+    private static let tightParagraph: NSParagraphStyle = {
+        let p = NSMutableParagraphStyle()
+        p.lineSpacing = 0
+        p.paragraphSpacing = 0
+        return p
+    }()
 
     private func hitTestEntry(_ point: NSPoint) -> AnalyzeEntry? {
         for (r, idx) in rects where r.contains(point) && idx < entries.count { return entries[idx] }
