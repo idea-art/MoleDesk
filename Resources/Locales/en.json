@@ -238,13 +238,16 @@
     "terminal.close.body": "Closing sends an interrupt to Mole and its child processes. Deletions that already happened cannot be undone.",
     "terminal.close.confirm": "Interrupt & Close",
     "terminal.close.title": "A task is still running",
+    "terminal.command.label": "Command running in this terminal",
     "terminal.hint": "Type directly to answer Mole · closing the panel interrupts the task",
     "terminal.replace.body": "Interrupt the running task and run “%@” instead?",
     "terminal.replace.confirm": "Interrupt & Run",
     "terminal.replace.title": "The terminal is busy",
     "terminal.spawnFailed": "Could not start the built-in terminal: %@",
     "terminal.status.done": "Finished · exit %ld",
+    "terminal.status.elapsed": "Running · %lds",
     "terminal.status.running": "Running",
+    "terminal.status.stalled": "Running · no output for %lds",
     "terminal.status.stopped": "Interrupted",
     "terminal.title.format": "Terminal · %@"
   }

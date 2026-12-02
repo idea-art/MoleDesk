@@ -24,6 +24,7 @@ final class PTYSession {
     private(set) var pid: pid_t = 0
     private var master: Int32 = -1
     private var readSource: DispatchSourceRead?
+    private var processSource: DispatchSourceProcess?
     private var exited = false
     private var stopRequested = false
     private let io = DispatchQueue(label: "com.frank.moledesk.pty", qos: .userInitiated)
@@ -48,7 +49,12 @@ final class PTYSession {
 
         // 所有可能分配内存的准备都放在 fork 之前：fork 之后只允许 async-signal-safe 调用。
         let shell = "/bin/zsh"
-        let argvStrings = [shell, "-lc", command]
+        // rc 文件跑完之后再前置一次 PATH：/etc/zprofile 的 path_helper 会按 /etc/paths
+        // 重排，把 x86 的 /usr/local/bin 顶到前面。mo 的 cask 检测就是被那个迁移遗留的
+        // 旧 Homebrew 拖死的（实测：报 unknown or unsupported macOS version 后直接中止，
+        // 一个文件都不删，用户看到的就是「命令没执行」）。
+        let shellCommand = TerminalEnvironment.shellCommand(command)
+        let argvStrings = [shell, "-lc", shellCommand]
         let envStrings = TerminalEnvironment.entries()
 
         var argv: [UnsafeMutablePointer<CChar>?] = argvStrings.map(Self.cString)
@@ -63,6 +69,23 @@ final class PTYSession {
 
         if child == 0 {
             // 子进程：只做 execve，失败就直接 _exit（绝不回到 Cocoa 运行时）。
+            //
+            // fork 会把调用线程的信号掩码和信号处置一起继承过去，Cocoa App 里这两样
+            // 都不是默认值（GUI 进程会屏蔽一批信号，框架也会忽略 SIGPIPE 之类）。
+            // 实测后果非常隐蔽：Mole 的 uninstall 收尾时 `kill -TERM <spinner>`，
+            // TERM 在子进程里被屏蔽，spinner 杀不掉、`wait` 永远不返回，
+            // 面板就卡在 “Finalizing list...” —— 看起来像命令没执行。
+            // 这里把掩码和处置都恢复成终端里的默认值，只做 async-signal-safe 调用。
+            var empty = sigset_t()
+            sigemptyset(&empty)
+            sigprocmask(SIG_SETMASK, &empty, nil)
+            for sig in [SIGTERM, SIGINT, SIGQUIT, SIGHUP, SIGCHLD,
+                        SIGTSTP, SIGTTIN, SIGTTOU, SIGPIPE, SIGWINCH] {
+                var action = sigaction()
+                action.__sigaction_u.__sa_handler = SIG_DFL
+                sigemptyset(&action.sa_mask)
+                sigaction(sig, &action, nil)
+            }
             _ = chdir(NSHomeDirectory())
             execve(shell, argv, envp)
             _exit(127)
@@ -97,6 +120,23 @@ final class PTYSession {
         source.setCancelHandler { close(fd) }
         readSource = source
         source.resume()
+
+        // 只靠 read() 返回 EIO/0 判断结束是不够的：Mole 的 uninstall 会把元数据刷新
+        // 子进程 disown 掉，孙进程仍然持有这个 pty，EOF 永远不会到。实测后果是
+        // 命令早就退出了，面板却一直显示「运行中」，用户以为命令根本没执行。
+        // 所以要直接盯子进程本身：它一退出就收尾，不等 EOF。
+        guard pid > 0 else { return }
+        let exitSource = DispatchSource.makeProcessSource(identifier: pid, eventMask: .exit, queue: io)
+        exitSource.setEventHandler { [weak self] in self?.childExited() }
+        processSource = exitSource
+        exitSource.resume()
+    }
+
+    /// 子进程（zsh）退出：先把 pty 里剩下的输出抽干，再收尾。
+    /// 残留的孙进程之后写 pty 会拿到 EIO——面板已经结束，这符合预期。
+    private func childExited() {
+        drain()
+        finish()
     }
 
     // MARK: 读
@@ -231,6 +271,8 @@ final class PTYSession {
 
         readSource?.cancel()
         readSource = nil
+        processSource?.cancel()
+        processSource = nil
 
         // 子进程已退出或正在退出：在专用队列上阻塞回收，不占用主线程。
         var status: Int32 = 0
@@ -257,6 +299,21 @@ final class PTYSession {
 enum TerminalEnvironment {
     /// GUI 进程从 Finder 启动时 PATH 很短，而 Mole 依赖 Homebrew 路径。
     /// 这里显式补齐常见目录，并给出 TERM/COLORTERM，让 Mole 输出颜色而不是降级成纯文本。
+    /// 把可用的 Homebrew 前缀塞到 PATH 最前面（和用户 .zshrc 里的偏好一致）。
+    /// 只在对应 brew 真的存在时才加，Intel 机器上自然退化成 /usr/local。
+    static var pathPrefix: String? {
+        for prefix in ["/opt/homebrew/bin:/opt/homebrew/sbin", "/usr/local/bin:/usr/local/sbin"] {
+            guard let bin = prefix.components(separatedBy: ":").first else { continue }
+            if FileManager.default.isExecutableFile(atPath: bin + "/brew") { return prefix }
+        }
+        return nil
+    }
+
+    static func shellCommand(_ command: String) -> String {
+        guard let prefix = pathPrefix else { return command }
+        return "export PATH=\"\(prefix):$PATH\"\n" + command
+    }
+
     static func entries() -> [String] {
         var env = ProcessInfo.processInfo.environment
         let basePath = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"

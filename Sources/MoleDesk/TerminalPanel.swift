@@ -24,6 +24,9 @@ final class TerminalDrawer: NSView {
     private let statusLabel = Theme.label("", size: 10.5, color: .tertiaryLabelColor)
     private let closeButton = HoverIconButton(symbol: "xmark", pointSize: 11)
     private let divider = NSView()
+    /// 常驻命令行：Mole 的扫描输出会用 `\r\x1b[K` 反复覆盖同一行，甚至清屏，
+    /// 所以命令不能只写在滚动体里——放在页头下方固定显示，随时可核对。
+    private let commandLabel = Theme.label("", size: 10.5, weight: .regular, color: .tertiaryLabelColor)
     private let consoleBox = NSView()
     private let scroll = NSScrollView()
     private let textView = TerminalTextView()
@@ -37,6 +40,10 @@ final class TerminalDrawer: NSView {
     private var flushScheduled = false
     private var phase: TerminalPhase = .running
     private var commandTitle = ""
+    private var lastCommand = ""
+    private var runStartedAt = Date()
+    private var lastOutputAt = Date()
+    private var clockTimer: Timer?
     /// 每次 run() 递增：旧会话的延迟回调不能改到新会话的状态。
     private var runToken = 0
 
@@ -107,6 +114,12 @@ final class TerminalDrawer: NSView {
         divider.wantsLayer = true
         divider.translatesAutoresizingMaskIntoConstraints = false
 
+        commandLabel.font = Theme.mono(10.5)
+        commandLabel.lineBreakMode = .byTruncatingMiddle
+        commandLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        commandLabel.translatesAutoresizingMaskIntoConstraints = false
+        commandLabel.setAccessibilityLabel(L10n.t(.terminalCommandLabel))
+
         consoleBox.wantsLayer = true
         consoleBox.layer?.cornerRadius = 9
         consoleBox.layer?.cornerCurve = .continuous
@@ -124,6 +137,7 @@ final class TerminalDrawer: NSView {
 
         clip.addSubview(header)
         clip.addSubview(divider)
+        clip.addSubview(commandLabel)
         clip.addSubview(consoleBox)
         clip.addSubview(hintLabel)
         consoleBox.addSubview(scroll)
@@ -146,9 +160,14 @@ final class TerminalDrawer: NSView {
             divider.topAnchor.constraint(equalTo: header.bottomAnchor),
             divider.heightAnchor.constraint(equalToConstant: 1),
 
+            commandLabel.leadingAnchor.constraint(equalTo: clip.leadingAnchor, constant: 16),
+            commandLabel.trailingAnchor.constraint(equalTo: clip.trailingAnchor, constant: -16),
+            commandLabel.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 5),
+            commandLabel.heightAnchor.constraint(equalToConstant: 14),
+
             consoleBox.leadingAnchor.constraint(equalTo: clip.leadingAnchor, constant: 14),
             consoleBox.trailingAnchor.constraint(equalTo: clip.trailingAnchor, constant: -14),
-            consoleBox.topAnchor.constraint(equalTo: divider.bottomAnchor, constant: 12),
+            consoleBox.topAnchor.constraint(equalTo: commandLabel.bottomAnchor, constant: 6),
             consoleBox.bottomAnchor.constraint(equalTo: hintLabel.topAnchor, constant: -8),
 
             scroll.leadingAnchor.constraint(equalTo: consoleBox.leadingAnchor, constant: 1),
@@ -230,6 +249,7 @@ final class TerminalDrawer: NSView {
         textView.textColor = palette.text
         textView.insertionPointColor = palette.text
         titleLabel.textColor = palette.text
+        commandLabel.textColor = palette.text.withAlphaComponent(0.55)
         hintLabel.textColor = palette.text.withAlphaComponent(0.55)
         statusLabel.textColor = palette.text.withAlphaComponent(0.6)
         closeButton.contentTintColor = palette.text.withAlphaComponent(0.82)
@@ -302,6 +322,7 @@ final class TerminalDrawer: NSView {
         guard let host = superview else { return }
         host.addSubview(self, positioned: .above, relativeTo: nil)
         window?.makeFirstResponder(textView)
+        rerender(force: true)
     }
 
     var isRunning: Bool { session.isRunning }
@@ -310,13 +331,20 @@ final class TerminalDrawer: NSView {
 
     func run(command: String, title: String) {
         commandTitle = title
+        lastCommand = command
         titleLabel.stringValue = L10n.f(.terminalTitleFormat, title)
+        commandLabel.stringValue = "$ " + command
+        commandLabel.toolTip = command
         if session.isRunning { session.terminate(gracePeriod: 0.2) }
 
         screen.reset()
         lastPlain = ""
         pendingOutput = ""
         phase = .running
+        startClock()
+        // 先把这一行写进滚动体：Mole 的输出全是 `\r` 覆盖式进度条，没有回显时
+        // 面板看起来像「什么都没传进来」。清屏后靠页头下方的常驻命令行兜底。
+        screen.feed("\u{1B}[1;36m❯\u{1B}[0m " + Self.displayCommand(command) + "\n\n")
         updateStatus()
         textView.textStorage?.setAttributedString(NSAttributedString(string: ""))
 
@@ -345,6 +373,24 @@ final class TerminalDrawer: NSView {
             rerender(force: true)
         }
         window?.makeFirstResponder(textView)
+        // 立刻画出回显行：等第一段 PTY 输出到达可能要好几百毫秒，
+        // 空面板会让人以为命令没进来。
+        rerender(force: true)
+    }
+
+    /// 控制台里的回显要短：多行脚本直接铺开会把屏幕占满，反而看不到 Mole 的输出。
+    /// 页头下方的常驻命令行始终是完整命令（中段省略 + tooltip）。
+    static func displayCommand(_ command: String, limit: Int = 96) -> String {
+        let firstLine = command.split(separator: "\n", omittingEmptySubsequences: true)
+            .first.map(String.init) ?? command
+        var text = firstLine.trimmingCharacters(in: .whitespaces)
+        let hasMore = command.split(separator: "\n", omittingEmptySubsequences: true).count > 1
+        if text.count > limit {
+            text = String(text.prefix(limit)).trimmingCharacters(in: .whitespaces) + "…"
+        } else if hasMore {
+            text += " …"
+        }
+        return text
     }
 
     private func ptySize() -> (cols: Int, rows: Int) {
@@ -366,6 +412,7 @@ final class TerminalDrawer: NSView {
     }
 
     func dismiss(animated: Bool = true) {
+        stopClock()
         session.terminate(gracePeriod: 0.2)
         guard superview != nil else { return }
         let finish: () -> Void = { [weak self] in
@@ -401,6 +448,7 @@ final class TerminalDrawer: NSView {
         let chunk = pendingOutput
         pendingOutput.removeAll(keepingCapacity: true)
         guard !chunk.isEmpty else { return }
+        lastOutputAt = Date()
         screen.feed(chunk)
         rerender(force: false)
     }
@@ -427,6 +475,7 @@ final class TerminalDrawer: NSView {
     }
 
     private func handleExit(_ code: Int32) {
+        stopClock()
         phase = code < 0 ? .stopped : .finished(code)
         updateStatus()
         rerender(force: false)
@@ -435,13 +484,41 @@ final class TerminalDrawer: NSView {
     private func updateStatus() {
         switch phase {
         case .running:
-            statusLabel.stringValue = L10n.t(.terminalStatusRunning)
+            let elapsed = Int(Date().timeIntervalSince(runStartedAt))
+            let idle = Int(Date().timeIntervalSince(lastOutputAt))
+            if elapsed >= 8 && idle >= 15 {
+                statusLabel.stringValue = L10n.f(.terminalStatusStalled, idle)
+            } else if elapsed >= 3 {
+                statusLabel.stringValue = L10n.f(.terminalStatusElapsed, elapsed)
+            } else {
+                statusLabel.stringValue = L10n.t(.terminalStatusRunning)
+            }
         case .finished(let code):
             statusLabel.stringValue = L10n.f(.terminalStatusDone, code)
         case .stopped:
             statusLabel.stringValue = L10n.t(.terminalStatusStopped)
         }
         statusDot.layer?.backgroundColor = statusColor.cgColor
+    }
+
+    // MARK: 计时
+
+    private func startClock() {
+        runStartedAt = Date()
+        lastOutputAt = Date()
+        stopClock()
+        let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, self.phase == .running else { return }
+            self.updateStatus()
+        }
+        // .common：滚动控制台时计时器不能停。
+        RunLoop.main.add(timer, forMode: .common)
+        clockTimer = timer
+    }
+
+    private func stopClock() {
+        clockTimer?.invalidate()
+        clockTimer = nil
     }
 
     // MARK: 关闭
@@ -477,6 +554,9 @@ final class TerminalDrawer: NSView {
     var closeButtonForTest: NSButton { closeButton }
     var titleLabelForTest: NSTextField { titleLabel }
     var consoleBoxForTest: NSView { consoleBox }
+    var commandLabelForTest: NSTextField { commandLabel }
+    var lastCommandForTest: String { lastCommand }
+    var statusTextForTest: String { statusLabel.stringValue }
 
     func sendInputForTest(_ text: String) { session.write(text) }
 
@@ -621,17 +701,9 @@ final class HoverIconButton: NSButton {
 
 /// 自动化截图专用：只打印，不读盘、不删除，输出里带一点 SGR 颜色以验证配色解析。
 enum TerminalDemo {
-    static let command = """
-    printf '\\033[1;36m  Mole\\033[0m 1.75.0 · built-in terminal\\n\\n'
-    printf '  \\033[0;36m>\\033[0m Scanning caches …\\n'
-    printf '    ~/Library/Caches        \\033[0;33m1.2 GB\\033[0m\\n'
-    printf '    ~/Library/Logs          \\033[0;33m284 MB\\033[0m\\n'
-    printf '    ~/Library/Developer     \\033[0;33m612 MB\\033[0m\\n'
-    printf '    /private/var/folders    \\033[0;32m96 MB\\033[0m\\n\\n'
-    printf '  Proceed with cleanup? \\033[1;32m[y/N]\\033[0m '
-    read answer
-    printf '\\n  Aborted.\\n'
-    """
+    /// 截图专用：真实命令、只读、秒级结束。用 mo --help 而不是 printf 造数据，
+    /// 这样截图里的命令行和真实交互完全一致（也顺带验证了完成态与退出码）。
+    static let command = "mo --help"
 }
 
 // MARK: - 内置终端自检（headless）
@@ -703,6 +775,21 @@ enum TerminalAudit {
         add("terminal console area usable", consoleFrame.height >= 200 && consoleFrame.width >= 400,
             "console=\(r1(consoleFrame.width))×\(r1(consoleFrame.height))")
 
+        // 1.5 命令行必须常驻且真的显示本次命令（用户看不到时就会以为命令没传进来）
+        do {
+            let label = drawer.commandLabelForTest
+            let labelFrame = label.convert(label.bounds, to: drawer)
+            let text = label.stringValue
+            let shows = text.contains("MOLE-TERM-OK") && text.hasPrefix("$ ")
+            let insidePanel = labelFrame.minX >= 8 && labelFrame.maxX <= frame.width - 8
+            let belowHeader = labelFrame.maxY <= frame.height - 44
+            let aboveConsole = labelFrame.minY >= consoleFrame.maxY
+            let noHeaderClash = labelFrame.minY >= frame.height - 44 - 30
+            add("terminal command line always visible",
+                shows && insidePanel && belowHeader && aboveConsole && noHeaderClash,
+                "text=\(text.debugDescription) y=\(r1(labelFrame.minY))…\(r1(labelFrame.maxY)) header=\(r1(frame.height - 44)) consoleTop=\(r1(consoleFrame.maxY))")
+        }
+
         // 2. 功能：真实 PTY 输出 + 退出码
         add("terminal pty output", waitFor(seconds: 5) {
             drawer.plainTextForTest.contains("MOLE-TERM-OK") && drawer.phaseForTest == .finished(0)
@@ -727,11 +814,47 @@ enum TerminalAudit {
             let ok = waitFor(seconds: 12) {
                 drawer.plainTextForTest.contains("COMMANDS") && drawer.phaseForTest == .finished(0)
             }
+            // 既不能有替换字符，也不能把 ANSI 转义漏成可见文本（ESC 必须被解析掉）
             let clean = !drawer.plainTextForTest.contains("\u{FFFD}")
+                && !drawer.plainTextForTest.unicodeScalars.contains { $0.value == 0x1B }
             add("terminal renders real Mole output", ok && clean,
                 "phase=\(drawer.phaseForTest) replacementChars=\(!clean) chars=\(drawer.plainTextForTest.count)")
         } else {
             add("terminal renders real Mole output", true, "mo not installed — skipped")
+        }
+
+        // 5.5 运行中必须显示耗时，长时间没输出要说明——否则面板看起来是死的
+        root.presentTerminalCommand("printf 'start\\n'; sleep 6; printf 'end\\n'", title: "Clock", animated: false)
+        // 之前写 `waitFor { phase == .running }` 会立刻返回（本来就在跑），等于没等。
+        let sawElapsed = waitFor(seconds: 6) {
+            drawer.phaseForTest == .running && drawer.statusTextForTest.contains { $0.isNumber }
+        }
+        add("terminal running status shows elapsed", sawElapsed,
+            "status=\(drawer.statusTextForTest.debugDescription) running=\(drawer.phaseForTest == .running)")
+
+        // 5.6 子进程退出后，即使它 disown 的孙进程还占着 pty，面板也必须结束
+        //     （Mole 的 uninstall 会这么干，原来会让面板永远停在「运行中」）
+        root.presentTerminalCommand("( sleep 25 >/dev/null 2>&1 & ) ; echo LEFTOVER-DONE; exit 0", title: "Leftover", animated: false)
+        let finishedWithLeftover = waitFor(seconds: 8) {
+            drawer.phaseForTest == .finished(0) && drawer.plainTextForTest.contains("LEFTOVER-DONE")
+        }
+        add("terminal finish despite lingering grandchild", finishedWithLeftover,
+            "phase=\(drawer.phaseForTest) tail=\(String(drawer.plainTextForTest.suffix(40)).debugDescription)")
+
+        // 5.7 PATH：面板里的 brew 必须命中可用的那一套。
+        //     迁移遗留的 x86 Homebrew 会让 mo 的 cask 检测直接退出 2，卸载一个文件都不删。
+        if let prefix = TerminalEnvironment.pathPrefix,
+           let first = prefix.components(separatedBy: ":").first {
+            root.presentTerminalCommand("command -v brew", title: "Brew", animated: false)
+            let expected = first + "/brew"
+            let resolved = waitFor(seconds: 8) {
+                drawer.phaseForTest == .finished(0) && drawer.plainTextForTest.contains(expected)
+            }
+            let echoClean = drawer.lastCommandForTest == "command -v brew"
+            add("terminal path prefers working Homebrew", resolved && echoClean,
+                "expected=\(expected) echoClean=\(echoClean) tail=\(String(drawer.plainTextForTest.suffix(90)).debugDescription)")
+        } else {
+            add("terminal path prefers working Homebrew", true, "no brew on this machine — skipped")
         }
 
         // 6. 功能：关闭时能中断并回收进程组（不留 mo 孤儿）

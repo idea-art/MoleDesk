@@ -238,13 +238,16 @@
     "terminal.close.body": "关闭会向 Mole 及其子进程发送中断信号。已经完成的删除不会回滚，建议等它结束再关闭。",
     "terminal.close.confirm": "中断并关闭",
     "terminal.close.title": "终端里还有任务在运行",
+    "terminal.command.label": "本次运行的命令",
     "terminal.hint": "直接输入即可应答 Mole · 关闭会中断任务",
     "terminal.replace.body": "要中断当前任务，改为执行「%@」吗？",
     "terminal.replace.confirm": "中断并执行",
     "terminal.replace.title": "终端里已有任务在运行",
     "terminal.spawnFailed": "无法启动内置终端：%@",
     "terminal.status.done": "已结束 · 退出码 %ld",
+    "terminal.status.elapsed": "运行中 · %ld 秒",
     "terminal.status.running": "运行中",
+    "terminal.status.stalled": "运行中 · 已 %ld 秒无输出",
     "terminal.status.stopped": "已中断",
     "terminal.title.format": "终端 · %@"
   }

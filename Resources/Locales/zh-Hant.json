@@ -238,13 +238,16 @@
     "terminal.close.body": "關閉會向 Mole 及其子程序送出中斷訊號。已完成的刪除不會回滾，建議等它結束再關閉。",
     "terminal.close.confirm": "中斷並關閉",
     "terminal.close.title": "終端機裡還有任務在執行",
+    "terminal.command.label": "本次執行的指令",
     "terminal.hint": "直接輸入即可回應 Mole · 關閉會中斷任務",
     "terminal.replace.body": "要中斷目前任務，改為執行「%@」嗎？",
     "terminal.replace.confirm": "中斷並執行",
     "terminal.replace.title": "終端機裡已有任務在執行",
     "terminal.spawnFailed": "無法啟動內建終端機：%@",
     "terminal.status.done": "已結束 · 結束碼 %ld",
+    "terminal.status.elapsed": "執行中 · %ld 秒",
     "terminal.status.running": "執行中",
+    "terminal.status.stalled": "執行中 · 已 %ld 秒無輸出",
     "terminal.status.stopped": "已中斷",
     "terminal.title.format": "終端機 · %@"
   }

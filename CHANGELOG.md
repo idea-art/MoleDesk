@@ -5,6 +5,32 @@ All notable changes to MoleDesk are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] — 2026-12-02
+
+### Fixed
+
+- **"Run in Terminal" could look like nothing was executed.** Three separate causes, all fixed:
+  - The PTY child inherited Cocoa's signal mask, so `kill -TERM` from `mo` was blocked inside the
+    shell. Mole's `uninstall` then hung forever at `Finalizing list...` while its spinner kept
+    spinning, and the panel never finished. The child now resets its signal mask and dispositions
+    before `execve`, exactly like a terminal does.
+  - Finish detection only waited for pty EOF. `mo uninstall` disowns a metadata-refresh subprocess
+    that keeps the pty open, so a command could exit while the panel still said “Running”. A
+    process source on the child now ends the run as soon as the shell exits.
+  - `/etc/zprofile` reorders `PATH`, putting a stale x86 Homebrew ahead of the Apple-silicon one.
+    Mole's cask check calls that `brew`, which aborts with an unsupported-macOS error and removes
+    nothing. The panel now prepends a working Homebrew prefix, matching what the user's own
+    `.zshrc` does.
+
+### Added
+
+- **The command line is always visible** under the panel header, and echoed as `❯ …` in the
+  transcript, so it is obvious what was handed to Mole.
+- **Elapsed time** in the panel header (`Running · 12s`), plus a `no new output for Ns` hint when a
+  run stops producing content.
+- Three more `--terminaltest` assertions: command line placement, real exit detection with a
+  lingering grandchild, and `brew` resolution.
+
 ## [1.1.0] — 2026-12-02
 
 ### Added

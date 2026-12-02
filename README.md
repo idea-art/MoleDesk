@@ -29,7 +29,9 @@ Mole's own read-only output and presents it as a native macOS app.
 - **Built-in terminal, no extra windows.** "Run in Terminal" slides a panel over the right edge of
   the main window instead of launching Terminal.app. It hosts a real PTY, so colour output, arrow-key
   menus, single-key prompts and `sudo` passwords all work; a close button sits in the panel's
-  top-right corner and interrupts the process group when a task is still running.
+  top-right corner and interrupts the process group when a task is still running. The exact command
+  line stays visible under the header, the header shows elapsed time, and the run is marked finished
+  when the shell exits — not when the pty finally closes.
 - **Localized.** English, Simplified Chinese and Traditional Chinese ship in the box. Adding a
   language means dropping one JSON file — no Swift changes.
 - **Quiet.** No background polling, no timers, no resident threads. Idle CPU measures 0.0%.

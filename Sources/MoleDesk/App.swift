@@ -141,6 +141,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 AppLaunchLog.note("switched to page \(id.rawValue)")
             }
         }
+        // 自动化复现：走与「在终端卸载」按钮完全相同的路径（跳过确认弹窗）。
+        if let i = args.firstIndex(of: "--uninstall-demo"), i + 1 < args.count {
+            let name = args[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                guard let root = self?.windowController?.window?.contentViewController as? RootViewController else { return }
+                AppLaunchLog.note("uninstall-demo \(name)")
+                root.presentTerminal(action: .uninstall(name))
+            }
+        }
         // 自动化截图：打开内置终端面板，跑一段只读的演示输出（不会碰任何文件）。
         if args.contains("--terminal-demo") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
