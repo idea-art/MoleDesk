@@ -744,7 +744,24 @@ enum TerminalAudit {
         add("terminal interrupt reaps child", stopped && reaped,
             "phase=\(drawer.phaseForTest) pid=\(pid) reaped=\(reaped)")
 
-        drawer.dismiss(animated: false)
+        // 7. 关闭按钮真的能收起面板（任务已结束时不需要二次确认）
+        let previous = drawer
+        drawer.closeButtonForTest.performClick(nil)
+        let closed = waitFor(seconds: 4) { root.terminalDrawer == nil }
+        add("terminal close button dismisses panel", closed,
+            "released=\(root.terminalDrawer == nil)")
+
+        // 8. 收起后还能再次打开（用户每次点「在终端执行」都会走这条路径）
+        root.presentTerminalCommand("echo REOPENED", title: "Reopen", animated: false)
+        let reopened = root.terminalDrawer
+        let reopenOK = waitFor(seconds: 5) {
+            (reopened?.plainTextForTest.contains("REOPENED") ?? false)
+                && reopened?.phaseForTest == .finished(0)
+        }
+        add("terminal reopen after dismiss", reopenOK && reopened !== previous,
+            "recreated=\(reopened !== previous) phase=\(String(describing: reopened?.phaseForTest))")
+        reopened?.dismiss(animated: false)
+
         return summarize(checks)
     }
 
