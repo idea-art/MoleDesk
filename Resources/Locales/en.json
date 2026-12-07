@@ -76,6 +76,7 @@
     "clean.info.copied": "Copied: %@",
     "clean.items.format": "%ld items · %@ · list %@",
     "clean.raw.title": "mo clean --dry-run raw output",
+    "clean.raw.hint": "Press Esc or ⌘W to close",
     "clean.section.other": "Other",
     "clean.selected.format": "%@ of %@ selected",
     "clean.selected.none": "0 B selected",

@@ -378,11 +378,7 @@ final class CleanPage: BasePage {
     }
 
     @objc private func showRaw() {
-        let alert = NSAlert()
-        alert.messageText = L10n.t(.cleanRawTitle)
-        alert.informativeText = String(rawOutput.prefix(1800))
-        alert.addButton(withTitle: L10n.t(.commonOk))
-        alert.runModal()
+        RawOutputWindowController(text: rawOutput, parent: view.window).show()
     }
 }
 

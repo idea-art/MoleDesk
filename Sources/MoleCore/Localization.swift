@@ -125,6 +125,7 @@ public enum LKey: String, CaseIterable, Sendable {
     case cleanErrorScan = "clean.error.scan"
     case cleanInfoCopied = "clean.info.copied"
     case cleanRawTitle = "clean.raw.title"
+    case cleanRawHint = "clean.raw.hint"
     case cleanSectionOther = "clean.section.other"
 
     case analyzeNotScanned = "analyze.notScanned"

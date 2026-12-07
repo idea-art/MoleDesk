@@ -244,6 +244,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             "frame=\(window.window.map { NSStringFromRect($0.frame) } ?? "nil")")
         add("sidebar item count", PageID.allCases.count == 7, "count=\(PageID.allCases.count)")
 
+        if let rawChecks = RawOutputAudit.report()["checks"] as? [[String: Any]] {
+            results.append(contentsOf: rawChecks)
+        }
+
         let passed = results.filter { ($0["passed"] as? Bool) == true }.count
         let report: [String: Any] = [
             "total": results.count,

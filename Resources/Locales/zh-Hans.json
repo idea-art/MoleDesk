@@ -76,6 +76,7 @@
     "clean.info.copied": "已复制：%@",
     "clean.items.format": "%ld 个项目 · %@ · 清单 %@",
     "clean.raw.title": "mo clean --dry-run 原始输出",
+    "clean.raw.hint": "按 Esc 或 ⌘W 关闭",
     "clean.section.other": "其他",
     "clean.selected.format": "已选 %@ / 共 %@",
     "clean.selected.none": "已选 0 B",
